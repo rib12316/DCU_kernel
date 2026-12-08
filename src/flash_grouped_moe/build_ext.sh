@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # build_ext.sh -- compile src/flash_grouped_moe/{moe_kernels.hip,binding.cpp} straight into
 #   <project>/build/flash_grouped_moe_ext.so
-# kernels: `hipcc -O3 --offload-arch=gfx936 -fPIC -std=c++17 -ffp-contract=off` (device TU);
+# kernels: `hipcc -O3 --offload-arch=gfx936 -fPIC -std=c++17` (device TU);
 # binding.cpp: `g++ -O3 -fPIC -std=c++17` (host-only TU, no hipcc);
 # linked with `hipcc -shared` against the torch libs Python already loads.
 # No rocBLAS / hipBLASLt / MIOpen is linked.
@@ -30,7 +30,7 @@ mkdir -p "$OBJDIR"
 echo "[build_ext.sh] HIPCC=$HIPCC  TORCH_INC=$TORCH_INC"
 
 # 1) device TU (no torch headers in the gfx936 pass)
-"$HIPCC" -O3 --offload-arch=gfx936 -fPIC -std=c++17 -ffp-contract=off \
+"$HIPCC" -O3 --offload-arch=gfx936 -fPIC -std=c++17 \
     -I"$HERE" -I"$ROOT/src" -c "$HERE/moe_kernels.hip" -o "$OBJDIR/moe_kernels.o"
 
 # 2) pybind11 binding: host-only TU -> plain g++
