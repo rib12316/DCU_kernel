@@ -4,8 +4,9 @@
 //       initial_state=None, final_state=None, cu_seqlens=None, chunk=16)
 //
 // `out` (and `final_state`, when given) are written in place; `out` is returned.
-// Zero vendor BLAS, zero CPU-GPU sync inside fwd(): the chunk table is built on the device and
-// the workspace comes from a grow-only device buffer (hipMalloc only when it has to grow).
+// Zero vendor BLAS, zero CPU-GPU sync inside fwd(). The 2-stage kernels write their per-chunk
+// records to a grow-only device workspace (17,408 B per (chunk, head) at chunk = 16,
+// 34,816 B at chunk = 32).
 
 #include <torch/extension.h>
 #include <c10/hip/HIPStream.h>
@@ -59,8 +60,7 @@ torch::Tensor fwd(torch::Tensor q, torch::Tensor k, torch::Tensor v, torch::Tens
                   double lower_bound, c10::optional<torch::Tensor> initial_state,
                   c10::optional<torch::Tensor> final_state, c10::optional<torch::Tensor> cu_seqlens,
                   int64_t chunk) {
-    TORCH_CHECK(chunk == flash_kda::kC, "flash_kda: this kernel is compiled for chunk = ",
-                flash_kda::kC, ", got ", chunk);
+    TORCH_CHECK(chunk == flash_kda::kC || chunk == flash_kda::kC32, "flash_kda: supported chunk = 16 | 32, got ", chunk);
     TORCH_CHECK(q.scalar_type() == torch::kBFloat16, "q must be bf16");
     c10::cuda::CUDAGuard guard(q.device());
     torch::Tensor tq, tk, tv, tg, tb, tcu, ta, tdb;
@@ -129,8 +129,13 @@ torch::Tensor fwd(torch::Tensor q, torch::Tensor k, torch::Tensor v, torch::Tens
         p.state_fp32 = final_state->scalar_type() == torch::kFloat32 ? 1u : 0u;
     }
     p.N = (uint32_t)N;
-    p.max_chunks = (uint32_t)((B * T + flash_kda::kC - 1) / flash_kda::kC + N);
-    p.ws = workspace(flash_kda::workspace_bytes(p.N, p.max_chunks, p.H), q.device());
+    p.chunk = (uint32_t)chunk;
+    const int64_t c = (int64_t)chunk;
+    p.max_chunks = (uint32_t)((B * T + c - 1) / c + N);
+    const int64_t ws_bytes = (int64_t)flash_kda::workspace_bytes(
+        p.N, p.max_chunks, (uint32_t)H, chunk == flash_kda::kC32 ? flash_kda::kRecBytes32 : flash_kda::kRecBytes);
+    p.ws = workspace(ws_bytes, q.device());
+    p.ws_cap = (uint32_t)ws_bytes;
 
     hipStream_t stream = c10::cuda::getCurrentCUDAStream().stream();
     hipError_t err = flash_kda::flash_kda_run(p, stream);
@@ -142,7 +147,7 @@ torch::Tensor fwd(torch::Tensor q, torch::Tensor k, torch::Tensor v, torch::Tens
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("fwd", &fwd,
-          "Flash-KDA forward (self-developed gfx936 v_mmac kernels, chunk = 16, D = 128). "
+          "Flash-KDA forward (self-developed gfx936 v_mmac kernels, chunk = 16, D = 128, 2-stage). "
           "Writes `out` / `final_state` in place and returns `out`.",
           py::arg("q"), py::arg("k"), py::arg("v"), py::arg("g"), py::arg("beta"), py::arg("scale"),
           py::arg("out"), py::arg("A_log") = py::none(), py::arg("dt_bias") = py::none(),

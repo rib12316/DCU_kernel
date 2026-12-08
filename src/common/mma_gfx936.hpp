@@ -86,6 +86,35 @@ __host__ __device__ __forceinline__ float bf16_to_f32(uint16_t u) {
     return bits_to_f32((uint32_t)u << 16);
 }
 
+// ---------------------------------------------------------------------------
+// Branch-free hot-path variants of f32_to_bf16_rn. Identical result for every
+// finite input and for +/-Inf; only NaN differs (keeps the input payload's top
+// 16 bits instead of forcing the canonical quiet NaN).
+// ---------------------------------------------------------------------------
+__host__ __device__ __forceinline__ uint16_t f32_to_bf16_rn_fast(float x) {
+    uint32_t u = f32_to_bits(x);
+    return static_cast<uint16_t>((u + 0x7fffu + ((u >> 16) & 1u)) >> 16);
+}
+// Two bf16 in one dword: a in the low 16 bits, b in the high 16 bits.
+// a in the low 16 bits, b in the high 16 bits. The rounded words are combined with one v_perm_b32
+// (src1 = a -> bytes 0..3, src0 = b -> bytes 4..7; selector takes a[31:16] then b[31:16]).
+__host__ __device__ __forceinline__ uint32_t pack2_bf16_rn_fast(float a, float b) {
+#ifdef __HIP_DEVICE_COMPILE__
+    uint32_t ua = f32_to_bits(a);
+    uint32_t ub = f32_to_bits(b);
+    ua += 0x7fffu + ((ua >> 16) & 1u);
+    ub += 0x7fffu + ((ub >> 16) & 1u);
+    return __builtin_amdgcn_perm(ub, ua, 0x07060302u);
+#else
+    return (uint32_t)f32_to_bf16_rn_fast(a) | ((uint32_t)f32_to_bf16_rn_fast(b) << 16);
+#endif
+}
+// Same as packed_bf16x4 but branch-free (see f32_to_bf16_rn_fast).
+__device__ __forceinline__ s16x4 pack4_bf16_rn_fast(float a, float b, float c, float d) {
+    uint32_t w[2] = {pack2_bf16_rn_fast(a, b), pack2_bf16_rn_fast(c, d)};
+    return *reinterpret_cast<const s16x4*>(w);
+}
+
 // Pack 4 rounded bf16 into the 64-bit A/B operand (4 packed 16-bit bf16 values).
 __device__ __forceinline__ s16x4 packed_bf16x4(float x0, float x1, float x2, float x3) {
     uint32_t w[2];
