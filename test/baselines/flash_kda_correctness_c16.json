@@ -1,0 +1,318 @@
+{
+  "impl": "custom",
+  "module": "build/flash_kda.so",
+  "cos_tol": 0.0001,
+  "rows": [
+    {
+      "case": "fixed_T8192",
+      "mode": "bf16",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 2.682209014892578e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 6.794929504394531e-06,
+      "amax_diff_state": 0.0087890625,
+      "pass": true
+    },
+    {
+      "case": "fixed_T8192",
+      "mode": "none",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 1.0728836059570312e-05,
+      "amax_diff_out": 0.0009765625,
+      "pass": true
+    },
+    {
+      "case": "fixed_T8192",
+      "mode": "fp32",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 2.682209014892578e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 6.794929504394531e-06,
+      "amax_diff_state": 0.0087890625,
+      "pass": true
+    },
+    {
+      "case": "varlen_8192",
+      "mode": "bf16",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.3974647521972656e-06,
+      "amax_diff_out": 4096.0,
+      "cos_diff_state": 2.8848648071289062e-05,
+      "amax_diff_state": 16384.0,
+      "pass": true
+    },
+    {
+      "case": "varlen_8192",
+      "mode": "none",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 1.0669231414794922e-05,
+      "amax_diff_out": 0.000732421875,
+      "pass": true
+    },
+    {
+      "case": "varlen_8192",
+      "mode": "fp32",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.3974647521972656e-06,
+      "amax_diff_out": 4096.0,
+      "cos_diff_state": 2.8848648071289062e-05,
+      "amax_diff_state": 16384.0,
+      "pass": true
+    },
+    {
+      "case": "T1",
+      "mode": "bf16",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.7550926208496094e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 2.384185791015625e-07,
+      "amax_diff_state": 8192.0,
+      "pass": true
+    },
+    {
+      "case": "T1",
+      "mode": "none",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 1.0907649993896484e-05,
+      "amax_diff_out": 0.000244140625,
+      "pass": true
+    },
+    {
+      "case": "T1",
+      "mode": "fp32",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.7550926208496094e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 2.384185791015625e-07,
+      "amax_diff_state": 8192.0,
+      "pass": true
+    },
+    {
+      "case": "T15",
+      "mode": "bf16",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.2186508178710938e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 8.344650268554688e-07,
+      "amax_diff_state": 8192.0,
+      "pass": true
+    },
+    {
+      "case": "T15",
+      "mode": "none",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 9.47713851928711e-06,
+      "amax_diff_out": 0.000244140625,
+      "pass": true
+    },
+    {
+      "case": "T15",
+      "mode": "fp32",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.2186508178710938e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 8.344650268554688e-07,
+      "amax_diff_state": 8192.0,
+      "pass": true
+    },
+    {
+      "case": "T16",
+      "mode": "bf16",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.337860107421875e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 5.960464477539062e-07,
+      "amax_diff_state": 4096.0,
+      "pass": true
+    },
+    {
+      "case": "T16",
+      "mode": "none",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 9.5367431640625e-06,
+      "amax_diff_out": 0.000244140625,
+      "pass": true
+    },
+    {
+      "case": "T16",
+      "mode": "fp32",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.337860107421875e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 5.960464477539062e-07,
+      "amax_diff_state": 4096.0,
+      "pass": true
+    },
+    {
+      "case": "T17",
+      "mode": "bf16",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.337860107421875e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 5.960464477539062e-07,
+      "amax_diff_state": 4096.0,
+      "pass": true
+    },
+    {
+      "case": "T17",
+      "mode": "none",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 9.47713851928711e-06,
+      "amax_diff_out": 0.000244140625,
+      "pass": true
+    },
+    {
+      "case": "T17",
+      "mode": "fp32",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.337860107421875e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 5.960464477539062e-07,
+      "amax_diff_state": 4096.0,
+      "pass": true
+    },
+    {
+      "case": "T33",
+      "mode": "bf16",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.3974647521972656e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 7.748603820800781e-07,
+      "amax_diff_state": 4096.0,
+      "pass": true
+    },
+    {
+      "case": "T33",
+      "mode": "none",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 9.715557098388672e-06,
+      "amax_diff_out": 0.000244140625,
+      "pass": true
+    },
+    {
+      "case": "T33",
+      "mode": "fp32",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.3974647521972656e-06,
+      "amax_diff_out": 512.0,
+      "cos_diff_state": 7.748603820800781e-07,
+      "amax_diff_state": 4096.0,
+      "pass": true
+    },
+    {
+      "case": "batch_B3_T48",
+      "mode": "bf16",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.5762786865234375e-06,
+      "amax_diff_out": 2048.0,
+      "cos_diff_state": 2.384185791015625e-07,
+      "amax_diff_state": 4096.0,
+      "pass": true
+    },
+    {
+      "case": "batch_B3_T48",
+      "mode": "none",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 1.0073184967041016e-05,
+      "amax_diff_out": 0.00048828125,
+      "pass": true
+    },
+    {
+      "case": "batch_B3_T48",
+      "mode": "fp32",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.5762786865234375e-06,
+      "amax_diff_out": 2048.0,
+      "cos_diff_state": 2.384185791015625e-07,
+      "amax_diff_state": 4096.0,
+      "pass": true
+    },
+    {
+      "case": "varlen_empty",
+      "mode": "bf16",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.2186508178710938e-06,
+      "amax_diff_out": 2048.0,
+      "cos_diff_state": 0.0,
+      "amax_diff_state": 16384.0,
+      "pass": true
+    },
+    {
+      "case": "varlen_empty",
+      "mode": "none",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 1.0073184967041016e-05,
+      "amax_diff_out": 0.00048828125,
+      "pass": true
+    },
+    {
+      "case": "varlen_empty",
+      "mode": "fp32",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 3.2186508178710938e-06,
+      "amax_diff_out": 2048.0,
+      "cos_diff_state": 0.0,
+      "amax_diff_state": 16384.0,
+      "pass": true
+    },
+    {
+      "case": "nogate_T64",
+      "mode": "bf16",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 2.765655517578125e-05,
+      "amax_diff_out": 35184372088832.0,
+      "cos_diff_state": 1.5854835510253906e-05,
+      "amax_diff_state": 2251799813685248.0,
+      "pass": true
+    },
+    {
+      "case": "nogate_T64",
+      "mode": "none",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 1.728534698486328e-05,
+      "amax_diff_out": 3145728.0,
+      "pass": true
+    },
+    {
+      "case": "nogate_T64",
+      "mode": "fp32",
+      "chunk": 16,
+      "golden_cached": true,
+      "cos_diff_out": 2.765655517578125e-05,
+      "amax_diff_out": 35184372088832.0,
+      "cos_diff_state": 1.5854835510253906e-05,
+      "amax_diff_state": 2251799813685248.0,
+      "pass": true
+    }
+  ],
+  "all_pass": true
+}

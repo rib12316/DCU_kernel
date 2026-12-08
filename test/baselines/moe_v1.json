@@ -1,0 +1,592 @@
+{
+  "op": "flash_grouped_moe",
+  "common": {
+    "num_groups": 8,
+    "experts_per_group": 32,
+    "num_experts": 256,
+    "intermediate_size": 1280,
+    "dtype": "bfloat16",
+    "activation": "swiglu",
+    "top_k_group": 1,
+    "skew_zipf_alpha": 1.2
+  },
+  "impls": [
+    "submission"
+  ],
+  "torch": "2.11.0",
+  "device": "BW",
+  "warmup_iters": 3,
+  "bench_iters": 10,
+  "tolerance": {
+    "rel_tol": 0.001,
+    "max_fail_ratio_exclusive": 0.01
+  },
+  "golden_mm_mode": "out_dtype",
+  "cases": [
+    {
+      "case": "case01",
+      "T": 256,
+      "seqlens": [
+        256
+      ],
+      "H": 4096,
+      "K": 4,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 10,
+        "min_tokens_per_expert": 0,
+        "tokens_per_group": [
+          124,
+          140,
+          96,
+          136,
+          108,
+          140,
+          136,
+          144
+        ],
+        "max_tokens_per_group": 144
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.17,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 7.535,
+        "fail_count": 0,
+        "total_count": 1048576,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 10.4140230178833,
+        "median_ms": 10.411527156829834,
+        "min_ms": 10.393606185913086,
+        "max_ms": 10.442087173461914,
+        "peak_mem_GiB": 7.571
+      }
+    },
+    {
+      "case": "case02",
+      "T": 512,
+      "seqlens": [
+        512
+      ],
+      "H": 4096,
+      "K": 4,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 15,
+        "min_tokens_per_expert": 1,
+        "tokens_per_group": [
+          272,
+          276,
+          200,
+          280,
+          256,
+          256,
+          216,
+          292
+        ],
+        "max_tokens_per_group": 292
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.12,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 7.553,
+        "fail_count": 0,
+        "total_count": 2097152,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 11.671287441253662,
+        "median_ms": 11.669447898864746,
+        "min_ms": 11.64688777923584,
+        "max_ms": 11.707847595214844,
+        "peak_mem_GiB": 7.611
+      }
+    },
+    {
+      "case": "case03",
+      "T": 1024,
+      "seqlens": [
+        1024
+      ],
+      "H": 4096,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 47,
+        "min_tokens_per_expert": 17,
+        "tokens_per_group": [
+          1080,
+          976,
+          928,
+          1000,
+          1032,
+          1128,
+          1016,
+          1032
+        ],
+        "max_tokens_per_group": 1128
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.15,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 7.576,
+        "fail_count": 0,
+        "total_count": 4194304,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 16.156346321105957,
+        "median_ms": 16.15537166595459,
+        "min_ms": 16.09345054626465,
+        "max_ms": 16.228649139404297,
+        "peak_mem_GiB": 7.772
+      }
+    },
+    {
+      "case": "case04",
+      "T": 2048,
+      "seqlens": [
+        2048
+      ],
+      "H": 4096,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 87,
+        "min_tokens_per_expert": 41,
+        "tokens_per_group": [
+          2048,
+          2024,
+          1840,
+          2112,
+          1856,
+          2136,
+          2264,
+          2104
+        ],
+        "max_tokens_per_group": 2264
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.13,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 7.66,
+        "fail_count": 0,
+        "total_count": 8388608,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 20.399294090270995,
+        "median_ms": 20.38953399658203,
+        "min_ms": 20.273775100708008,
+        "max_ms": 20.496013641357422,
+        "peak_mem_GiB": 8.053
+      }
+    },
+    {
+      "case": "case05",
+      "T": 8192,
+      "seqlens": [
+        8192
+      ],
+      "H": 7168,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 305,
+        "min_tokens_per_expert": 214,
+        "tokens_per_group": [
+          8272,
+          8008,
+          7632,
+          8424,
+          8344,
+          8280,
+          8496,
+          8080
+        ],
+        "max_tokens_per_group": 8496
+      },
+      "weight_GiB": 13.125,
+      "golden_compute_s": 0.39,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 13.571,
+        "fail_count": 3,
+        "total_count": 58720256,
+        "fail_ratio": 5.108969552176339e-08,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0001220703125,
+        "pass": true,
+        "mean_ms": 94.74172821044922,
+        "median_ms": 94.75478744506836,
+        "min_ms": 94.68230438232422,
+        "max_ms": 94.78102111816406,
+        "peak_mem_GiB": 16.317
+      }
+    },
+    {
+      "case": "case06",
+      "T": 16384,
+      "seqlens": [
+        16384
+      ],
+      "H": 7168,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 574,
+        "min_tokens_per_expert": 444,
+        "tokens_per_group": [
+          16064,
+          16560,
+          15840,
+          16568,
+          16592,
+          16624,
+          16552,
+          16272
+        ],
+        "max_tokens_per_group": 16624
+      },
+      "weight_GiB": 13.125,
+      "golden_compute_s": 0.43,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 14.845,
+        "fail_count": 4,
+        "total_count": 117440512,
+        "fail_ratio": 3.4059797014508927e-08,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.000244140625,
+        "pass": true,
+        "mean_ms": 160.1940185546875,
+        "median_ms": 160.19570922851562,
+        "min_ms": 160.0749969482422,
+        "max_ms": 160.34475708007812,
+        "peak_mem_GiB": 20.339
+      }
+    },
+    {
+      "case": "case07",
+      "T": 32768,
+      "seqlens": [
+        32768
+      ],
+      "H": 4096,
+      "K": 4,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 579,
+        "min_tokens_per_expert": 454,
+        "tokens_per_group": [
+          16328,
+          16388,
+          15940,
+          16432,
+          16684,
+          16464,
+          16416,
+          16420
+        ],
+        "max_tokens_per_group": 16684
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.33,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 10.533,
+        "fail_count": 1,
+        "total_count": 134217728,
+        "fail_ratio": 7.450580596923828e-09,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.00048828125,
+        "pass": true,
+        "mean_ms": 90.66176071166993,
+        "median_ms": 90.6724624633789,
+        "min_ms": 90.5579833984375,
+        "max_ms": 90.76854705810547,
+        "peak_mem_GiB": 13.801
+      }
+    },
+    {
+      "case": "case08",
+      "T": 1602,
+      "seqlens": [
+        15,
+        256,
+        31,
+        1300
+      ],
+      "H": 4096,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 69,
+        "min_tokens_per_expert": 28,
+        "tokens_per_group": [
+          1600,
+          1656,
+          1456,
+          1672,
+          1432,
+          1656,
+          1672,
+          1672
+        ],
+        "max_tokens_per_group": 1672
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.12,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 10.119,
+        "fail_count": 0,
+        "total_count": 6561792,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 15.42900505065918,
+        "median_ms": 15.427530288696289,
+        "min_ms": 15.383857727050781,
+        "max_ms": 15.478096961975098,
+        "peak_mem_GiB": 10.426
+      }
+    },
+    {
+      "case": "case09",
+      "T": 1225,
+      "seqlens": [
+        191,
+        212,
+        322,
+        500
+      ],
+      "H": 4096,
+      "K": 4,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 32,
+        "min_tokens_per_expert": 10,
+        "tokens_per_group": [
+          636,
+          608,
+          552,
+          620,
+          584,
+          660,
+          624,
+          616
+        ],
+        "max_tokens_per_group": 660
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.12,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 10.113,
+        "fail_count": 0,
+        "total_count": 5017600,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 15.637321853637696,
+        "median_ms": 15.63456916809082,
+        "min_ms": 15.585769653320312,
+        "max_ms": 15.71200942993164,
+        "peak_mem_GiB": 10.235
+      }
+    },
+    {
+      "case": "case10",
+      "T": 15360,
+      "seqlens": [
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "H": 7168,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 548,
+        "min_tokens_per_expert": 404,
+        "tokens_per_group": [
+          15160,
+          15552,
+          14712,
+          15584,
+          15504,
+          15592,
+          15616,
+          15160
+        ],
+        "max_tokens_per_group": 15616
+      },
+      "weight_GiB": 13.125,
+      "golden_compute_s": 0.44,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 16.131,
+        "fail_count": 3,
+        "total_count": 110100480,
+        "fail_ratio": 2.7247837611607142e-08,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0009765625,
+        "pass": true,
+        "mean_ms": 145.54620971679688,
+        "median_ms": 145.5460205078125,
+        "min_ms": 145.44041442871094,
+        "max_ms": 145.70953369140625,
+        "peak_mem_GiB": 21.28
+      }
+    },
+    {
+      "case": "case11",
+      "T": 8192,
+      "seqlens": [
+        8192
+      ],
+      "H": 7168,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "skew",
+      "routing": {
+        "max_tokens_per_expert": 3894,
+        "min_tokens_per_expert": 16,
+        "tokens_per_group": [
+          28920,
+          11288,
+          7480,
+          5328,
+          4192,
+          3352,
+          2688,
+          2288
+        ],
+        "max_tokens_per_group": 28920
+      },
+      "weight_GiB": 13.125,
+      "golden_compute_s": 0.36,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 15.939,
+        "fail_count": 1,
+        "total_count": 58720256,
+        "fail_ratio": 1.7029898507254463e-08,
+        "has_nan_or_inf": false,
+        "max_abs_err": 3.0517578125e-05,
+        "pass": true,
+        "mean_ms": 95.6681739807129,
+        "median_ms": 95.64694213867188,
+        "min_ms": 95.0733413696289,
+        "max_ms": 96.34741973876953,
+        "peak_mem_GiB": 18.675
+      }
+    },
+    {
+      "case": "case12",
+      "T": 17920,
+      "seqlens": [
+        512,
+        1024,
+        4096,
+        12288
+      ],
+      "H": 7168,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "skew",
+      "routing": {
+        "max_tokens_per_expert": 8372,
+        "min_tokens_per_expert": 41,
+        "tokens_per_group": [
+          62384,
+          25736,
+          16448,
+          11736,
+          8808,
+          7560,
+          5696,
+          4992
+        ],
+        "max_tokens_per_group": 62384
+      },
+      "weight_GiB": 13.125,
+      "golden_compute_s": 0.42,
+      "submission": {
+        "impl_label": "submission",
+        "preprocess_s": 0.0,
+        "mem_after_preprocess_GiB": 16.199,
+        "fail_count": 1,
+        "total_count": 128450560,
+        "fail_ratio": 7.785096460459184e-09,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.00048828125,
+        "pass": true,
+        "mean_ms": 196.2314422607422,
+        "median_ms": 196.61141204833984,
+        "min_ms": 193.25868225097656,
+        "max_ms": 198.3783721923828,
+        "peak_mem_GiB": 22.185
+      }
+    }
+  ],
+  "all_pass": true
+}

@@ -1,0 +1,5 @@
+"Name","Calls","TotalDurationNs","AverageNs","Percentage"
+"void read_bw<8>(HIP_vector_type<unsigned int, 4u> const*, unsigned long, int, unsigned int*) [clone .kd]",52,1092255788,21004919,83.92606248124356
+"void write_bw<8>(HIP_vector_type<unsigned int, 4u>*, unsigned long, int, unsigned int const*) [clone .kd]",13,118858052,9142927,9.132740158618319
+"void mma_peak<2>(int, float*) [clone .kd]",13,57303878,4407990,4.403079295420093
+"void mma_peak<1>(int, float*) [clone .kd]",13,33032339,2540949,2.5381180647180224

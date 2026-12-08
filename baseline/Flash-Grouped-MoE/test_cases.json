@@ -1,0 +1,26 @@
+{
+  "common": {
+    "num_groups": 8,
+    "experts_per_group": 32,
+    "num_experts": 256,
+    "intermediate_size": 1280,
+    "dtype": "bfloat16",
+    "activation": "swiglu",
+    "top_k_group": 1,
+    "skew_zipf_alpha": 1.2
+  },
+  "cases": [
+    {"name": "case01", "seqlens": [256], "hidden_size": 4096, "top_k": 4, "distribution": "uniform"},
+    {"name": "case02", "seqlens": [512], "hidden_size": 4096, "top_k": 4, "distribution": "uniform"},
+    {"name": "case03", "seqlens": [1024], "hidden_size": 4096, "top_k": 8, "distribution": "uniform"},
+    {"name": "case04", "seqlens": [2048], "hidden_size": 4096, "top_k": 8, "distribution": "uniform"},
+    {"name": "case05", "seqlens": [8192], "hidden_size": 7168, "top_k": 8, "distribution": "uniform"},
+    {"name": "case06", "seqlens": [16384], "hidden_size": 7168, "top_k": 8, "distribution": "uniform"},
+    {"name": "case07", "seqlens": [32768], "hidden_size": 4096, "top_k": 4, "distribution": "uniform"},
+    {"name": "case08", "seqlens": [15, 256, 31, 1300], "hidden_size": 4096, "top_k": 8, "distribution": "uniform"},
+    {"name": "case09", "seqlens": [191, 212, 322, 500], "hidden_size": 4096, "top_k": 4, "distribution": "uniform"},
+    {"name": "case10", "seqlens": [1024, 2048, 4096, 8192], "hidden_size": 7168, "top_k": 8, "distribution": "uniform"},
+    {"name": "case11", "seqlens": [8192], "hidden_size": 7168, "top_k": 8, "distribution": "skew"},
+    {"name": "case12", "seqlens": [512, 1024, 4096, 12288], "hidden_size": 7168, "top_k": 8, "distribution": "skew"}
+  ]
+}

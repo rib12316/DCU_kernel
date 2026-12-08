@@ -1,0 +1,3 @@
+"Index","KernelName","gpu-id","queue-id","queue-index","pid","tid","grd","wgr","lds","scr","arch_vgpr","accum_vgpr","sgpr","wave_size","sig","obj","SQ_WAVES","SQ_INSTS_VALU","SQ_INSTS_SALU","SQ_INSTS_VMEM_RD","SQ_INSTS_VMEM_WR","DispatchNs","BeginNs","EndNs","CompleteNs","DurationNs"
+0,"mma_16x16x16(__hip_bfloat16 const*, __hip_bfloat16 const*, float*) [clone .kd]",8,0,11,51196,51196,64,64,0,0,12,0,16,64,"0x0","0x7ff70213e980",1,23,0,2,4,6651804988767495,6651807642306355,6651807642310835,6651807642386524,4480
+1,"mma_64x64x64(__hip_bfloat16 const*, __hip_bfloat16 const*, float*) [clone .kd]",8,0,24,51196,51196,1024,256,0,0,24,0,16,64,"0x0","0x7ff70213e9c0",16,512,80,128,64,6651807647104486,6651807647986669,6651807647992269,6651807647994276,5600

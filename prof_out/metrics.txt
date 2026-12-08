@@ -1,0 +1,6 @@
+# rocprof PMC input for gfx936 (BW1000). One counter block per "pmc:" line.
+# Verified collectable: SQ_*, GRBM_*. The TCC block (TCC_HIT/TCC_MISS and the
+# gfx936 TCC_EA1_* events) fails with "Error: Context Create failed" on this
+# asic/driver, so L2 hit/miss must come from xprof on the competition platform.
+pmc: SQ_WAVES SQ_INSTS_VALU SQ_INSTS_SALU SQ_INSTS_VMEM_RD SQ_INSTS_VMEM_WR
+pmc: GRBM_COUNT GRBM_GUI_ACTIVE

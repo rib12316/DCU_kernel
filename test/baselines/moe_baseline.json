@@ -1,0 +1,568 @@
+{
+  "op": "flash_grouped_moe",
+  "common": {
+    "num_groups": 8,
+    "experts_per_group": 32,
+    "num_experts": 256,
+    "intermediate_size": 1280,
+    "dtype": "bfloat16",
+    "activation": "swiglu",
+    "top_k_group": 1,
+    "skew_zipf_alpha": 1.2
+  },
+  "impls": [
+    "baseline"
+  ],
+  "torch": "2.11.0",
+  "device": "BW",
+  "warmup_iters": 2,
+  "bench_iters": 5,
+  "tolerance": {
+    "rel_tol": 0.001,
+    "max_fail_ratio_exclusive": 0.01
+  },
+  "golden_mm_mode": "out_dtype",
+  "cases": [
+    {
+      "case": "case01",
+      "T": 256,
+      "seqlens": [
+        256
+      ],
+      "H": 4096,
+      "K": 4,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 10,
+        "min_tokens_per_expert": 0,
+        "tokens_per_group": [
+          124,
+          140,
+          96,
+          136,
+          108,
+          140,
+          136,
+          144
+        ],
+        "max_tokens_per_group": 144
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.17,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 1048576,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 99.57579956054687,
+        "median_ms": 98.47541809082031,
+        "min_ms": 98.44053649902344,
+        "max_ms": 101.76405334472656,
+        "peak_mem_GiB": 7.563
+      }
+    },
+    {
+      "case": "case02",
+      "T": 512,
+      "seqlens": [
+        512
+      ],
+      "H": 4096,
+      "K": 4,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 15,
+        "min_tokens_per_expert": 1,
+        "tokens_per_group": [
+          272,
+          276,
+          200,
+          280,
+          256,
+          256,
+          216,
+          292
+        ],
+        "max_tokens_per_group": 292
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.12,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 2097152,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 100.18533782958984,
+        "median_ms": 99.77862548828125,
+        "min_ms": 99.47893524169922,
+        "max_ms": 102.36213684082031,
+        "peak_mem_GiB": 7.594
+      }
+    },
+    {
+      "case": "case03",
+      "T": 1024,
+      "seqlens": [
+        1024
+      ],
+      "H": 4096,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 47,
+        "min_tokens_per_expert": 17,
+        "tokens_per_group": [
+          1080,
+          976,
+          928,
+          1000,
+          1032,
+          1128,
+          1016,
+          1032
+        ],
+        "max_tokens_per_group": 1128
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.15,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 4194304,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 104.55593414306641,
+        "median_ms": 105.32550048828125,
+        "min_ms": 100.81461334228516,
+        "max_ms": 105.8819808959961,
+        "peak_mem_GiB": 7.751
+      }
+    },
+    {
+      "case": "case04",
+      "T": 2048,
+      "seqlens": [
+        2048
+      ],
+      "H": 4096,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 87,
+        "min_tokens_per_expert": 41,
+        "tokens_per_group": [
+          2048,
+          2024,
+          1840,
+          2112,
+          1856,
+          2136,
+          2264,
+          2104
+        ],
+        "max_tokens_per_group": 2264
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.13,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 8388608,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 106.48982696533203,
+        "median_ms": 106.93191528320312,
+        "min_ms": 104.7098159790039,
+        "max_ms": 108.05943298339844,
+        "peak_mem_GiB": 7.971
+      }
+    },
+    {
+      "case": "case05",
+      "T": 8192,
+      "seqlens": [
+        8192
+      ],
+      "H": 7168,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 305,
+        "min_tokens_per_expert": 214,
+        "tokens_per_group": [
+          8272,
+          8008,
+          7632,
+          8424,
+          8344,
+          8280,
+          8496,
+          8080
+        ],
+        "max_tokens_per_group": 8496
+      },
+      "weight_GiB": 13.125,
+      "golden_compute_s": 0.49,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 58720256,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 359.2665954589844,
+        "median_ms": 394.47576904296875,
+        "min_ms": 210.00125122070312,
+        "max_ms": 404.5258483886719,
+        "peak_mem_GiB": 16.232
+      }
+    },
+    {
+      "case": "case06",
+      "T": 16384,
+      "seqlens": [
+        16384
+      ],
+      "H": 7168,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 574,
+        "min_tokens_per_expert": 444,
+        "tokens_per_group": [
+          16064,
+          16560,
+          15840,
+          16568,
+          16592,
+          16624,
+          16552,
+          16272
+        ],
+        "max_tokens_per_group": 16624
+      },
+      "weight_GiB": 13.125,
+      "golden_compute_s": 0.48,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 117440512,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 363.35546875,
+        "median_ms": 408.32568359375,
+        "min_ms": 277.4745788574219,
+        "max_ms": 413.1940612792969,
+        "peak_mem_GiB": 19.307
+      }
+    },
+    {
+      "case": "case07",
+      "T": 32768,
+      "seqlens": [
+        32768
+      ],
+      "H": 4096,
+      "K": 4,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 579,
+        "min_tokens_per_expert": 454,
+        "tokens_per_group": [
+          16328,
+          16388,
+          15940,
+          16432,
+          16684,
+          16464,
+          16416,
+          16420
+        ],
+        "max_tokens_per_group": 16684
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.29,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 134217728,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 300.6717102050781,
+        "median_ms": 298.1288146972656,
+        "min_ms": 297.2821044921875,
+        "max_ms": 305.77044677734375,
+        "peak_mem_GiB": 11.55
+      }
+    },
+    {
+      "case": "case08",
+      "T": 1602,
+      "seqlens": [
+        15,
+        256,
+        31,
+        1300
+      ],
+      "H": 4096,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 69,
+        "min_tokens_per_expert": 28,
+        "tokens_per_group": [
+          1600,
+          1656,
+          1456,
+          1672,
+          1432,
+          1656,
+          1672,
+          1672
+        ],
+        "max_tokens_per_group": 1672
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.13,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 6561792,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 104.37244415283203,
+        "median_ms": 103.86646270751953,
+        "min_ms": 103.06133270263672,
+        "max_ms": 106.99110412597656,
+        "peak_mem_GiB": 7.875
+      }
+    },
+    {
+      "case": "case09",
+      "T": 1225,
+      "seqlens": [
+        191,
+        212,
+        322,
+        500
+      ],
+      "H": 4096,
+      "K": 4,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 32,
+        "min_tokens_per_expert": 10,
+        "tokens_per_group": [
+          636,
+          608,
+          552,
+          620,
+          584,
+          660,
+          624,
+          616
+        ],
+        "max_tokens_per_group": 660
+      },
+      "weight_GiB": 7.5,
+      "golden_compute_s": 0.12,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 5017600,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 102.40908203125,
+        "median_ms": 100.5693359375,
+        "min_ms": 100.37733459472656,
+        "max_ms": 105.59574127197266,
+        "peak_mem_GiB": 7.683
+      }
+    },
+    {
+      "case": "case10",
+      "T": 15360,
+      "seqlens": [
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "H": 7168,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "uniform",
+      "routing": {
+        "max_tokens_per_expert": 548,
+        "min_tokens_per_expert": 404,
+        "tokens_per_group": [
+          15160,
+          15552,
+          14712,
+          15584,
+          15504,
+          15592,
+          15616,
+          15160
+        ],
+        "max_tokens_per_group": 15616
+      },
+      "weight_GiB": 13.125,
+      "golden_compute_s": 0.44,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 110100480,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 399.83673095703125,
+        "median_ms": 399.5098571777344,
+        "min_ms": 397.75128173828125,
+        "max_ms": 402.7232971191406,
+        "peak_mem_GiB": 18.922
+      }
+    },
+    {
+      "case": "case11",
+      "T": 8192,
+      "seqlens": [
+        8192
+      ],
+      "H": 7168,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "skew",
+      "routing": {
+        "max_tokens_per_expert": 3894,
+        "min_tokens_per_expert": 16,
+        "tokens_per_group": [
+          28920,
+          11288,
+          7480,
+          5328,
+          4192,
+          3352,
+          2688,
+          2288
+        ],
+        "max_tokens_per_group": 28920
+      },
+      "weight_GiB": 13.125,
+      "golden_compute_s": 0.44,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 58720256,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 301.67731323242185,
+        "median_ms": 303.3877258300781,
+        "min_ms": 297.6779479980469,
+        "max_ms": 305.4617919921875,
+        "peak_mem_GiB": 16.221
+      }
+    },
+    {
+      "case": "case12",
+      "T": 17920,
+      "seqlens": [
+        512,
+        1024,
+        4096,
+        12288
+      ],
+      "H": 7168,
+      "K": 8,
+      "I": 1280,
+      "G": 8,
+      "P": 32,
+      "distribution": "skew",
+      "routing": {
+        "max_tokens_per_expert": 8372,
+        "min_tokens_per_expert": 41,
+        "tokens_per_group": [
+          62384,
+          25736,
+          16448,
+          11736,
+          8808,
+          7560,
+          5696,
+          4992
+        ],
+        "max_tokens_per_group": 62384
+      },
+      "weight_GiB": 13.125,
+      "golden_compute_s": 0.52,
+      "baseline": {
+        "impl_label": "golden_pytorch",
+        "fail_count": 0,
+        "total_count": 128450560,
+        "fail_ratio": 0.0,
+        "has_nan_or_inf": false,
+        "max_abs_err": 0.0,
+        "pass": true,
+        "mean_ms": 396.7725036621094,
+        "median_ms": 399.78521728515625,
+        "min_ms": 378.6789855957031,
+        "max_ms": 403.56427001953125,
+        "peak_mem_GiB": 19.862
+      }
+    }
+  ],
+  "all_pass": true
+}
