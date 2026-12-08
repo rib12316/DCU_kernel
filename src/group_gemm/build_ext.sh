@@ -27,7 +27,7 @@ export HIP_PLATFORM=amd
 export HSA_XNACK=0
 
 mkdir -p "$ROOT/build"
-CXXF=(-O3 --offload-arch=gfx936 -shared -fPIC -std=c++17 -ffp-contract=off
+CXXF=(-O3 --offload-arch=gfx936 -shared -fPIC -std=c++17
       -D_GLIBCXX_USE_CXX11_ABI=$TORCH_ABI -DTORCH_API_INCLUDE_EXTENSION_H
       -DTORCH_EXTENSION_NAME=group_gemm_ext
       -I"$HERE" -I"$ROOT/src" -I"$TORCH_INC" -I"$TORCH_API_INC" -I"$PY_INC")
