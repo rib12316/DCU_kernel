@@ -19,10 +19,10 @@ constexpr uint32_t kMaxExperts = 512;   // E (histogram bins, prefix tables are 
 constexpr uint32_t kThreads    = 256;   // prologue/small-tier block size (4 waves)
 
 // Persistent grids (80 CUs x WGs per CU = 16..20 waves/CU on ALL 4 tiers!)
-constexpr uint32_t kGridT16    = 400;   //  4,096 B DB A-LDS,  256 thr, 88-96 VGPR -> 5 WGs/CU (20 waves/CU)
-constexpr uint32_t kGridT64    = 320;   // 16,384 B DB A-LDS,  256 thr -> 4 WGs/CU (16 waves/CU)
-constexpr uint32_t kGridW128   = 160;   // 32,768 B DB A-LDS,  512 thr -> 2 WGs/CU (16 waves/CU)
-constexpr uint32_t kGridW256   = 80;    // 65,536 B DB A-LDS, 1024 thr -> 1 WG/CU  (16 waves/CU)
+constexpr uint32_t kGridT16    = 400;   //  4,096 B DB A-LDS,  256 thr, 89-96 VGPR -> 5 WGs/CU (20 waves/CU)
+constexpr uint32_t kGridT64    = 160;   // 16,384 B DB A-LDS,  256 thr, 2-reg B    -> 2 WGs/CU (8 waves/CU)
+constexpr uint32_t kGridW128   = 160;   // 32,768 B DB A-LDS,  256 thr, MIWT 8x4   -> 2 WGs/CU (8 waves/CU)
+constexpr uint32_t kGridW256   = 80;    // 65,536 B DB A-LDS,  512 thr, MIWT 8x4   -> 1 WG/CU  (8 waves/CU)
 
 // Device meta scratch (uint32_t words) — 4 single-tier M-tile tiers (T16, T64, W128, W256)
 constexpr uint32_t META_COUNTS = 0;                       // counts[512]          (histogram)
