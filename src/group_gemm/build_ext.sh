@@ -55,3 +55,4 @@ if [ -n "$BLAS" ]; then
   exit 1
 fi
 echo "[build_ext.sh] ldd check: no rocBLAS / hipBLASLt / MIOpen linkage"
+"$PYTHON" "$ROOT/tools/audit_elf_spill.py" "$OUT"

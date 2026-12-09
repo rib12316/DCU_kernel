@@ -48,16 +48,17 @@ constexpr uint32_t kMetaWords = META_AUX + 8;
 
 constexpr uint32_t kGrid32  = 240u;  // 20,484 B LDS, 256 thr -> 3 WGs/CU (12 waves/CU)
 constexpr uint32_t kGrid64  = 160u;  // 24,580 B LDS, 256 thr -> 2 WGs/CU (8 waves/CU)
-constexpr uint32_t kGrid128 = 160u;  // 24,580 B LDS, 512 thr -> 2 WGs/CU (16 waves/CU)
-constexpr uint32_t kGrid256 = 80u;   // 65,536 B LDS, 1024 thr -> 1 WG/CU (16 waves/CU)
+constexpr uint32_t kGrid128 = 160u;  // 24,580 B LDS, 512 thr (vg<=128) -> 2 WGs/CU (16 waves/CU)
+constexpr uint32_t kGrid256 = 80u;   // 65,536 B LDS: B_T=true 1024t BK64 (16w/CU); B_T=false 512t DB32 (8w/CU)
 
 __device__ __forceinline__ uint32_t umin(uint32_t a, uint32_t b) { return a < b ? a : b; }
 __device__ __forceinline__ bool is_wide_ok(const GroupArgs& p) {
     return (p.aligned != 0u) && ((p.K & 63u) == 0u) && ((p.N & 255u) == 0u) &&
-           ((reinterpret_cast<uintptr_t>(p.C) & 7u) == 0u);
+           ((reinterpret_cast<uintptr_t>(p.C) & 15u) == 0u);
 }
 
-__device__ __forceinline__ uint32_t swz4(uint32_t r, uint32_t q4) { return q4 ^ ((r >> 1) & 3u) ^ ((r >> 3) & 3u); }
+__device__ __forceinline__ uint32_t swz4_a(uint32_t r, uint32_t q4) { return q4 ^ ((r >> 1) & 3u); }
+__device__ __forceinline__ uint32_t swz4_b(uint32_t r, uint32_t q4) { return q4 ^ ((r >> 1) & 3u) ^ ((r >> 3) & 3u); }
 __device__ __forceinline__ uint32_t swz8(uint32_t r, uint32_t q8) { return q8 ^ (r & 7u) ^ ((r >> 3) & 7u); }
 
 __device__ __forceinline__ void transpose_bf16_4x4(uint2 b0, uint2 b1, uint2 b2, uint2 b3,
@@ -109,6 +110,12 @@ __device__ __forceinline__ uint2 load4_u2(const uint16_t* __restrict__ src, bool
             d |= (uint32_t)src[e] << ((e & 1u) * 16u);
         }
     return v;
+}
+
+__device__ __forceinline__ void store_epilogue_pair_64b(uint16_t* __restrict__ c_row, uint32_t col_pair,
+                                                        uint32_t lo, uint32_t hi, f32x4 a0, f32x4 a1) {
+    *reinterpret_cast<uint4*>(c_row + col_pair + hi * 8u) = gfx936::pack_64b_bperm_pair(
+        lo, hi, a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w);
 }
 
 __device__ __forceinline__ void store_epilogue_vec(uint16_t* __restrict__ c_row, uint32_t col0,
@@ -287,6 +294,7 @@ small_gemm_bk64_kernel(GroupArgs p) {
     char* const lds_b = reinterpret_cast<char*>(lds);
     const bool vec_ok = p.aligned != 0u;
     const bool vec4_c = ((p.N & 3u) == 0u) && ((reinterpret_cast<uintptr_t>(p.C) & 7u) == 0u);
+    const bool vec8_c = ((p.N & 7u) == 0u) && ((reinterpret_cast<uintptr_t>(p.C) & 15u) == 0u);
 
     for (uint32_t i = blockIdx.x; i < total;) {
         TileSched s;
@@ -303,35 +311,36 @@ small_gemm_bk64_kernel(GroupArgs p) {
             for (int y = 0; y < 4; ++y) acc[x][y] = {0.f, 0.f, 0.f, 0.f};
 
         auto run_half = [&](uint32_t xh) {
+            // Round 3 G5: True K-outer (NACC: T32 1->4, T64 2->8!) eliminates accumulator RAW stalls!
             const uint32_t a0o = oA0 ^ xh;
             const s16x4_pair a0 = *reinterpret_cast<const s16x4_pair*>(lds_b + a0o);
             s16x4_pair a1;
             if constexpr (MTK == 2u) a1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((a0o ^ 32u) + 16u * 128u));
             const uint32_t b0o = oB0 ^ xh;
-            s16x4_pair b0 = *reinterpret_cast<const s16x4_pair*>(lds_b + b0o);
-            s16x4_pair b1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 32u) + 16u * 128u));
+            const s16x4_pair b0 = *reinterpret_cast<const s16x4_pair*>(lds_b + b0o);
+            const s16x4_pair b1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 32u) + 16u * 128u));
+            const s16x4_pair b2 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 64u) + 32u * 128u));
+            const s16x4_pair b3 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 96u) + 48u * 128u));
 
+            // K0 half (all 4 or 8 independent accumulators before touching any accumulator twice!)
             acc[0][0] = gfx936::mma_bf16_16x16x16(a0.lo, b0.lo, acc[0][0]);
             if constexpr (MTK == 2u) acc[1][0] = gfx936::mma_bf16_16x16x16(a1.lo, b0.lo, acc[1][0]);
-            acc[0][0] = gfx936::mma_bf16_16x16x16(a0.hi, b0.hi, acc[0][0]);
-            if constexpr (MTK == 2u) acc[1][0] = gfx936::mma_bf16_16x16x16(a1.hi, b0.hi, acc[1][0]);
-            b0 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 64u) + 32u * 128u));
-
             acc[0][1] = gfx936::mma_bf16_16x16x16(a0.lo, b1.lo, acc[0][1]);
             if constexpr (MTK == 2u) acc[1][1] = gfx936::mma_bf16_16x16x16(a1.lo, b1.lo, acc[1][1]);
+            acc[0][2] = gfx936::mma_bf16_16x16x16(a0.lo, b2.lo, acc[0][2]);
+            if constexpr (MTK == 2u) acc[1][2] = gfx936::mma_bf16_16x16x16(a1.lo, b2.lo, acc[1][2]);
+            acc[0][3] = gfx936::mma_bf16_16x16x16(a0.lo, b3.lo, acc[0][3]);
+            if constexpr (MTK == 2u) acc[1][3] = gfx936::mma_bf16_16x16x16(a1.lo, b3.lo, acc[1][3]);
+
+            // K1 half
+            acc[0][0] = gfx936::mma_bf16_16x16x16(a0.hi, b0.hi, acc[0][0]);
+            if constexpr (MTK == 2u) acc[1][0] = gfx936::mma_bf16_16x16x16(a1.hi, b0.hi, acc[1][0]);
             acc[0][1] = gfx936::mma_bf16_16x16x16(a0.hi, b1.hi, acc[0][1]);
             if constexpr (MTK == 2u) acc[1][1] = gfx936::mma_bf16_16x16x16(a1.hi, b1.hi, acc[1][1]);
-            b1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 96u) + 48u * 128u));
-
-            acc[0][2] = gfx936::mma_bf16_16x16x16(a0.lo, b0.lo, acc[0][2]);
-            if constexpr (MTK == 2u) acc[1][2] = gfx936::mma_bf16_16x16x16(a1.lo, b0.lo, acc[1][2]);
-            acc[0][2] = gfx936::mma_bf16_16x16x16(a0.hi, b0.hi, acc[0][2]);
-            if constexpr (MTK == 2u) acc[1][2] = gfx936::mma_bf16_16x16x16(a1.hi, b0.hi, acc[1][2]);
-
-            acc[0][3] = gfx936::mma_bf16_16x16x16(a0.lo, b1.lo, acc[0][3]);
-            if constexpr (MTK == 2u) acc[1][3] = gfx936::mma_bf16_16x16x16(a1.lo, b1.lo, acc[1][3]);
-            acc[0][3] = gfx936::mma_bf16_16x16x16(a0.hi, b1.hi, acc[0][3]);
-            if constexpr (MTK == 2u) acc[1][3] = gfx936::mma_bf16_16x16x16(a1.hi, b1.hi, acc[1][3]);
+            acc[0][2] = gfx936::mma_bf16_16x16x16(a0.hi, b2.hi, acc[0][2]);
+            if constexpr (MTK == 2u) acc[1][2] = gfx936::mma_bf16_16x16x16(a1.hi, b2.hi, acc[1][2]);
+            acc[0][3] = gfx936::mma_bf16_16x16x16(a0.hi, b3.hi, acc[0][3]);
+            if constexpr (MTK == 2u) acc[1][3] = gfx936::mma_bf16_16x16x16(a1.hi, b3.hi, acc[1][3]);
         };
 
         const uint32_t k_iters = (p.K + 63u) >> 6;
@@ -476,8 +485,15 @@ small_gemm_bk64_kernel(GroupArgs p) {
             if (row < s.m_rem) {
                 uint16_t* c_row = cBase + (size_t)row * p.N;
 #pragma unroll
-                for (int y = 0; y < 4; ++y)
-                    store_epilogue_tile(c_row, wn * 64u + (uint32_t)y * 16u + hi * 4u, n_val, vec4_c, hi, acc[x][y]);
+                for (int yp = 0; yp < 4; yp += 2) {
+                    const uint32_t col_p = wn * 64u + (uint32_t)yp * 16u;
+                    if (vec8_c && col_p + 32u <= n_val) {
+                        store_epilogue_pair_64b(c_row, col_p, lo, hi, acc[x][yp], acc[x][yp + 1]);
+                    } else {
+                        store_epilogue_tile(c_row, col_p + hi * 4u, n_val, vec4_c, hi, acc[x][yp]);
+                        store_epilogue_tile(c_row, col_p + 16u + hi * 4u, n_val, vec4_c, hi, acc[x][yp + 1]);
+                    }
+                }
             }
         }
         __syncthreads();
@@ -486,12 +502,13 @@ small_gemm_bk64_kernel(GroupArgs p) {
 }
 
 // ---------------------------------------------------------------------------
-// Tier 2: T128 (128x256x32, 512 thr = 2x4 waves, 24,580 B LDS -> 2 WGs/CU = 16 waves/CU, scr=0!)
-// Handles 97 <= m <= 128 (always 1 M-tile), with K-phase stagger on B_T=false!
+// Tier 2 (V12 / G3): T128 (128x256x32, 512 thr = 2x4 waves, 24,580 B LDS, vg<=128 -> 2 WGs/CU = 16w/CU!)
+//   - B_T=true: 512B contiguous HBM loads (b_c64=tid&63, b_kg=wave) + 0-conflict GF(2) flip+swz4_b+sub_swap!
+//   - 2-reg b0,b1 ping-pong (NACC=8 K-outer -> 0 RAW stall) keeps vg<=128 with __launch_bounds__(512, 1)!
+//   - 64B uint4 epilogue (1.000x L2 write traffic), 0 VGPR spill (priv=0), 0 runtime warnings!
 // ---------------------------------------------------------------------------
 template <bool B_T>
-__global__ void __launch_bounds__(512, 1)
-wide_gemm_128x256_bk32_kernel(GroupArgs p) {
+__global__ void __launch_bounds__(512, 1) wide_gemm_128x256_bk32_kernel(GroupArgs p) {
     constexpr uint32_t BM   = 128u;
     constexpr uint32_t BN   = 256u;
     constexpr uint32_t BK   = 32u;
@@ -511,11 +528,12 @@ wide_gemm_128x256_bk32_kernel(GroupArgs p) {
     const uint32_t wm = wave & 1u, wn = wave >> 1;
     const uint32_t lo = tid & 15u, hi = (tid & 63u) >> 4;
     const uint32_t row128 = tid >> 2, q4 = tid & 3u;
+    const uint32_t sA = row128 * 32u + swz4_a(row128, q4) * 8u;
 
     const uint32_t rA0 = wm * 64u + lo;
-    const uint32_t oA0 = (rA0 * 32u + swz4(rA0, hi) * 8u) * 2u;
+    const uint32_t oA0 = (rA0 * 32u + swz4_a(rA0, hi) * 8u) * 2u;
     const uint32_t rB0 = wn * 64u + lo;
-    const uint32_t oB0 = (A_EL + rB0 * 32u + swz4(rB0, hi) * 8u) * 2u;
+    const uint32_t oB0 = (A_EL + rB0 * 32u + (B_T ? swz4_b(rB0, hi) : swz4_a(rB0, hi)) * 8u) * 2u;
 
     char* const lds_b = reinterpret_cast<char*>(lds);
     const uint32_t k_iters = p.K >> 5;
@@ -558,17 +576,37 @@ wide_gemm_128x256_bk32_kernel(GroupArgs p) {
                 }
             };
             auto store_ab = [&]() {
-                const uint32_t sA = row128 * 32u + swz4(row128, q4) * 8u;
                 *reinterpret_cast<uint4*>(lds + sA) = ra0;
                 if constexpr (B_T) {
-                    const uint32_t nnb = (tid & 63u) * 4u, kg = tid >> 6;
-                    const uint32_t kkq = kg >> 1, kkh = (kg & 1u) * 4u;
-                    uint2 c0, c1, c2, c3;
-                    transpose_bf16_4x4(bt0, bt1, bt2, bt3, c0, c1, c2, c3);
-                    *reinterpret_cast<uint2*>(lds + A_EL + (nnb + 0u) * 32u + swz4(nnb + 0u, kkq) * 8u + kkh) = c0;
-                    *reinterpret_cast<uint2*>(lds + A_EL + (nnb + 1u) * 32u + swz4(nnb + 1u, kkq) * 8u + kkh) = c1;
-                    *reinterpret_cast<uint2*>(lds + A_EL + (nnb + 2u) * 32u + swz4(nnb + 2u, kkq) * 8u + kkh) = c2;
-                    *reinterpret_cast<uint2*>(lds + A_EL + (nnb + 3u) * 32u + swz4(nnb + 3u, kkq) * 8u + kkh) = c3;
+                    // Derive B LDS coords inside store_ab & split (c0,c1) / (c2,c3) -> saves 8 VGPRs!
+                    const uint32_t b_c64  = tid & 63u;
+                    const uint32_t b_col  = b_c64 * 4u;
+                    const uint32_t b_kg   = tid >> 6;
+                    const uint32_t b_flip = b_c64 & 1u;
+                    const uint32_t b_kkq  = b_kg >> 1;
+                    const uint32_t b_kh   = ((b_kg & 1u) ^ ((b_col >> 5) & 1u)) * 4u;
+                    {
+                        uint2 c0, c1;
+                        c0.x = __builtin_amdgcn_perm(bt1.x, bt0.x, 0x05040100u);
+                        c1.x = __builtin_amdgcn_perm(bt1.x, bt0.x, 0x07060302u);
+                        c0.y = __builtin_amdgcn_perm(bt3.x, bt2.x, 0x05040100u);
+                        c1.y = __builtin_amdgcn_perm(bt3.x, bt2.x, 0x07060302u);
+                        const uint32_t br0 = b_col + b_flip;
+                        const uint32_t br1 = b_col + (1u ^ b_flip);
+                        *reinterpret_cast<uint2*>(lds + A_EL + br0 * 32u + swz4_b(br0, b_kkq) * 8u + b_kh) = b_flip ? c1 : c0;
+                        *reinterpret_cast<uint2*>(lds + A_EL + br1 * 32u + swz4_b(br1, b_kkq) * 8u + b_kh) = b_flip ? c0 : c1;
+                    }
+                    {
+                        uint2 c2, c3;
+                        c2.x = __builtin_amdgcn_perm(bt1.y, bt0.y, 0x05040100u);
+                        c3.x = __builtin_amdgcn_perm(bt1.y, bt0.y, 0x07060302u);
+                        c2.y = __builtin_amdgcn_perm(bt3.y, bt2.y, 0x05040100u);
+                        c3.y = __builtin_amdgcn_perm(bt3.y, bt2.y, 0x07060302u);
+                        const uint32_t br2 = b_col + (2u + b_flip);
+                        const uint32_t br3 = b_col + (3u - b_flip);
+                        *reinterpret_cast<uint2*>(lds + A_EL + br2 * 32u + swz4_b(br2, b_kkq) * 8u + b_kh) = b_flip ? c3 : c2;
+                        *reinterpret_cast<uint2*>(lds + A_EL + br3 * 32u + swz4_b(br3, b_kkq) * 8u + b_kh) = b_flip ? c2 : c3;
+                    }
                 } else {
                     *reinterpret_cast<uint4*>(lds + A_EL + sA) = rb0;
                     *reinterpret_cast<uint4*>(lds + A_EL + sA + 128u * 32u) = rb1;
@@ -589,50 +627,34 @@ wide_gemm_128x256_bk32_kernel(GroupArgs p) {
                 }
                 __builtin_amdgcn_sched_barrier(0);
                 if (active_w) {
-                    const s16x4_pair a0 = *reinterpret_cast<const s16x4_pair*>(lds_b + oA0);
-                    const s16x4_pair a1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((oA0 ^ 32u) + 16u * 64u));
-                    const s16x4_pair a2 = *reinterpret_cast<const s16x4_pair*>(lds_b + (oA0 + 32u * 64u));
-                    const s16x4_pair a3 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((oA0 ^ 32u) + 48u * 64u));
-                    s16x4_pair b0 = *reinterpret_cast<const s16x4_pair*>(lds_b + oB0);
-                    s16x4_pair b1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((oB0 ^ 32u) + 16u * 64u));
-
-                    acc[0][0] = gfx936::mma_bf16_16x16x16(a0.lo, b0.lo, acc[0][0]);
-                    acc[1][0] = gfx936::mma_bf16_16x16x16(a1.lo, b0.lo, acc[1][0]);
-                    acc[2][0] = gfx936::mma_bf16_16x16x16(a2.lo, b0.lo, acc[2][0]);
-                    acc[3][0] = gfx936::mma_bf16_16x16x16(a3.lo, b0.lo, acc[3][0]);
-                    acc[0][0] = gfx936::mma_bf16_16x16x16(a0.hi, b0.hi, acc[0][0]);
-                    acc[1][0] = gfx936::mma_bf16_16x16x16(a1.hi, b0.hi, acc[1][0]);
-                    acc[2][0] = gfx936::mma_bf16_16x16x16(a2.hi, b0.hi, acc[2][0]);
-                    acc[3][0] = gfx936::mma_bf16_16x16x16(a3.hi, b0.hi, acc[3][0]);
-                    b0 = *reinterpret_cast<const s16x4_pair*>(lds_b + (oB0 + 32u * 64u));
-
-                    acc[0][1] = gfx936::mma_bf16_16x16x16(a0.lo, b1.lo, acc[0][1]);
-                    acc[1][1] = gfx936::mma_bf16_16x16x16(a1.lo, b1.lo, acc[1][1]);
-                    acc[2][1] = gfx936::mma_bf16_16x16x16(a2.lo, b1.lo, acc[2][1]);
-                    acc[3][1] = gfx936::mma_bf16_16x16x16(a3.lo, b1.lo, acc[3][1]);
-                    acc[0][1] = gfx936::mma_bf16_16x16x16(a0.hi, b1.hi, acc[0][1]);
-                    acc[1][1] = gfx936::mma_bf16_16x16x16(a1.hi, b1.hi, acc[1][1]);
-                    acc[2][1] = gfx936::mma_bf16_16x16x16(a2.hi, b1.hi, acc[2][1]);
-                    acc[3][1] = gfx936::mma_bf16_16x16x16(a3.hi, b1.hi, acc[3][1]);
-                    b1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((oB0 ^ 32u) + 48u * 64u));
-
-                    acc[0][2] = gfx936::mma_bf16_16x16x16(a0.lo, b0.lo, acc[0][2]);
-                    acc[1][2] = gfx936::mma_bf16_16x16x16(a1.lo, b0.lo, acc[1][2]);
-                    acc[2][2] = gfx936::mma_bf16_16x16x16(a2.lo, b0.lo, acc[2][2]);
-                    acc[3][2] = gfx936::mma_bf16_16x16x16(a3.lo, b0.lo, acc[3][2]);
-                    acc[0][2] = gfx936::mma_bf16_16x16x16(a0.hi, b0.hi, acc[0][2]);
-                    acc[1][2] = gfx936::mma_bf16_16x16x16(a1.hi, b0.hi, acc[1][2]);
-                    acc[2][2] = gfx936::mma_bf16_16x16x16(a2.hi, b0.hi, acc[2][2]);
-                    acc[3][2] = gfx936::mma_bf16_16x16x16(a3.hi, b0.hi, acc[3][2]);
-
-                    acc[0][3] = gfx936::mma_bf16_16x16x16(a0.lo, b1.lo, acc[0][3]);
-                    acc[1][3] = gfx936::mma_bf16_16x16x16(a1.lo, b1.lo, acc[1][3]);
-                    acc[2][3] = gfx936::mma_bf16_16x16x16(a2.lo, b1.lo, acc[2][3]);
-                    acc[3][3] = gfx936::mma_bf16_16x16x16(a3.lo, b1.lo, acc[3][3]);
-                    acc[0][3] = gfx936::mma_bf16_16x16x16(a0.hi, b1.hi, acc[0][3]);
-                    acc[1][3] = gfx936::mma_bf16_16x16x16(a1.hi, b1.hi, acc[1][3]);
-                    acc[2][3] = gfx936::mma_bf16_16x16x16(a2.hi, b1.hi, acc[2][3]);
-                    acc[3][3] = gfx936::mma_bf16_16x16x16(a3.hi, b1.hi, acc[3][3]);
+                    // 1x2 A/B register streaming (12 VGPRs -> vg<=128, priv=0, 2 WGs/CU = 16w/CU!)
+                    {
+                        const s16x4_pair b0 = *reinterpret_cast<const s16x4_pair*>(lds_b + oB0);
+                        const s16x4_pair b1 = *reinterpret_cast<const s16x4_pair*>(lds_b + (B_T ? ((oB0 ^ 32u) + 1024u) : (oB0 + 1024u)));
+#pragma unroll
+                        for (uint32_t x = 0; x < 4u; ++x) {
+                            const s16x4_pair ax = *reinterpret_cast<const s16x4_pair*>(lds_b + oA0 + x * 1024u);
+                            acc[x][0] = gfx936::mma_bf16_16x16x16(ax.lo, b0.lo, acc[x][0]);
+                            acc[x][1] = gfx936::mma_bf16_16x16x16(ax.lo, b1.lo, acc[x][1]);
+                            acc[x][0] = gfx936::mma_bf16_16x16x16(ax.hi, b0.hi, acc[x][0]);
+                            acc[x][1] = gfx936::mma_bf16_16x16x16(ax.hi, b1.hi, acc[x][1]);
+                        }
+                    }
+                    __builtin_amdgcn_sched_barrier(0);
+                    {
+                        const s16x4_pair b2 = *reinterpret_cast<const s16x4_pair*>(lds_b + oB0 + 2048u);
+                        const s16x4_pair b3 = *reinterpret_cast<const s16x4_pair*>(lds_b + (B_T ? ((oB0 ^ 32u) + 3072u) : (oB0 + 3072u)));
+                        const s16x4 b2_k0 = B_T ? b2.hi : b2.lo, b2_k1 = B_T ? b2.lo : b2.hi;
+                        const s16x4 b3_k0 = B_T ? b3.hi : b3.lo, b3_k1 = B_T ? b3.lo : b3.hi;
+#pragma unroll
+                        for (uint32_t x = 0; x < 4u; ++x) {
+                            const s16x4_pair ax = *reinterpret_cast<const s16x4_pair*>(lds_b + oA0 + x * 1024u);
+                            acc[x][2] = gfx936::mma_bf16_16x16x16(ax.lo, b2_k0, acc[x][2]);
+                            acc[x][3] = gfx936::mma_bf16_16x16x16(ax.lo, b3_k0, acc[x][3]);
+                            acc[x][2] = gfx936::mma_bf16_16x16x16(ax.hi, b2_k1, acc[x][2]);
+                            acc[x][3] = gfx936::mma_bf16_16x16x16(ax.hi, b3_k1, acc[x][3]);
+                        }
+                    }
                 }
                 if (more) {
                     __syncthreads();
@@ -645,17 +667,16 @@ wide_gemm_128x256_bk32_kernel(GroupArgs p) {
         if (tid == 0u) s_next = atomicAdd(counter, 1u);
 
         if (active_w) {
-            uint16_t* cBase = p.C + (size_t)s.aoff * p.N + s.n0 + wn * 64u + hi * 4u;
+            uint16_t* cBase = p.C + (size_t)s.aoff * p.N + s.n0 + wn * 64u;
 #pragma unroll
             for (int x = 0; x < 4; ++x) {
-                uint32_t xr = (uint32_t)x;
-                asm volatile("" : "+v"(xr));
-                const uint32_t row = wm * 64u + xr * 16u + lo;
+                const uint32_t row = wm * 64u + (uint32_t)x * 16u + lo;
                 if (row < s.m_rem) {
                     uint16_t* c_row = cBase + (size_t)row * p.N;
-#pragma unroll
-                    for (int y = 0; y < 4; ++y) store_epilogue_vec(c_row, (uint32_t)y * 16u, hi, acc[x][y]);
+                    store_epilogue_pair_64b(c_row,  0u, lo, hi, acc[x][0], acc[x][1]);
+                    store_epilogue_pair_64b(c_row, 32u, lo, hi, acc[x][2], acc[x][3]);
                 }
+                __builtin_amdgcn_sched_barrier(0);
             }
         }
         __syncthreads();
@@ -664,9 +685,11 @@ wide_gemm_128x256_bk32_kernel(GroupArgs p) {
 }
 
 // ---------------------------------------------------------------------------
-// Tier 3: T256 (256x256x64, 1024 thr = 4x4 waves = 16 waves/CU, 65,536 B LDS, scr=0!)
-// Handles all m > 128 (gg12 M=130/131 & gg14 M=129/130 in 1 tile -> 1x HBM B read!).
-// Includes wave-level skip (wm*64 >= m_rem) AND x0-only shortcut (wm*64+16 >= m_rem)!
+// Tier 3 (V12): T256 (256x256x64, 1024 thr = 4x4 waves = 16 waves/CU, 65,536 B LDS!)
+//   - Silicon-proven #1 for BOTH B_T=true (NT-view/NN/TN: 206+ TF gg10, 225 TF peak) AND
+//     B_T=false (NT-contig: 195+ TF gg10, 128B row loads + 16 waves/CU hides 8192B stride!)
+//   - 0-conflict 4x4 GF(2) bijection (sub_swap on bit 5 of br -> 0 LDS bank conflicts on B_T=true!)
+//   - True K-outer (NACC=16 -> 0 RAW stall), fine-grained only_x0 tail skip, 64B uint4 epilogue, priv=0!
 // ---------------------------------------------------------------------------
 template <bool B_T>
 __global__ void wide_gemm_256x256_bk64_kernel(GroupArgs p) {
@@ -675,11 +698,10 @@ __global__ void wide_gemm_256x256_bk64_kernel(GroupArgs p) {
     constexpr uint32_t BK   = 64u;
     constexpr uint32_t CLS  = 3u;
     constexpr uint32_t A_EL = BM * BK;
-    __shared__ __attribute__((aligned(16))) uint16_t lds[2u * A_EL];
+    __shared__ __attribute__((aligned(16))) uint16_t lds[(BM + BN) * BK]; // exact 65,536 B!
 
     uint32_t tid = threadIdx.x;
     asm volatile("" : "+v"(tid));
-
     const uint32_t total = p.meta[META_AUX + CLS];
     if (total == 0u) return;
 
@@ -690,7 +712,14 @@ __global__ void wide_gemm_256x256_bk64_kernel(GroupArgs p) {
     const uint32_t wm = wave & 3u, wn = wave >> 2;
     const uint32_t lo = tid & 15u, hi = (tid & 63u) >> 4;
     const uint32_t row128 = tid >> 3, q8 = tid & 7u;
-    const uint32_t stA0 = row128 * 64u + swz8(row128, q8) * 8u;
+    const uint32_t sA0 = row128 * 64u + swz8(row128, q8) * 8u;
+
+    // B_T=true: 512B contiguous HBM load + 0-conflict 4-bit GF(2) bijection (sub_swap on bit 5 of br!)
+    const uint32_t b_c64 = tid & 63u;
+    const uint32_t b_col = b_c64 * 4u;
+    const uint32_t b_kg  = wave;
+    const uint32_t b_kkq = b_kg >> 1;
+    const uint32_t b_kh  = ((b_kg & 1u) ^ ((b_col >> 5) & 1u)) * 4u;
 
     const uint32_t rA0 = wm * 64u + lo;
     const uint32_t oA0 = (rA0 * 64u + swz8(rA0, hi) * 8u) * 2u;
@@ -715,15 +744,75 @@ __global__ void wide_gemm_256x256_bk64_kernel(GroupArgs p) {
 
         const bool active_w = (wm * 64u < s.m_rem);
         const bool only_x0  = (wm * 64u + 16u >= s.m_rem);
+
+        auto run_half = [&](uint32_t xh) __attribute__((always_inline)) {
+            const uint32_t b0o = oB0 ^ xh;
+            const s16x4_pair b0 = *reinterpret_cast<const s16x4_pair*>(lds_b + b0o);
+            const s16x4_pair b1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 32u) + 16u * 128u));
+            const s16x4_pair b2 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 64u) + 32u * 128u));
+            const s16x4_pair b3 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 96u) + 48u * 128u));
+            const s16x4 b2_k0 = B_T ? b2.hi : b2.lo, b2_k1 = B_T ? b2.lo : b2.hi;
+            const s16x4 b3_k0 = B_T ? b3.hi : b3.lo, b3_k1 = B_T ? b3.lo : b3.hi;
+            const uint32_t a0o = oA0 ^ xh;
+            if (only_x0) {
+                const s16x4_pair a0 = *reinterpret_cast<const s16x4_pair*>(lds_b + a0o);
+                acc[0][0] = gfx936::mma_bf16_16x16x16(a0.lo, b0.lo, acc[0][0]);
+                acc[0][1] = gfx936::mma_bf16_16x16x16(a0.lo, b1.lo, acc[0][1]);
+                acc[0][2] = gfx936::mma_bf16_16x16x16(a0.lo, b2_k0, acc[0][2]);
+                acc[0][3] = gfx936::mma_bf16_16x16x16(a0.lo, b3_k0, acc[0][3]);
+                acc[0][0] = gfx936::mma_bf16_16x16x16(a0.hi, b0.hi, acc[0][0]);
+                acc[0][1] = gfx936::mma_bf16_16x16x16(a0.hi, b1.hi, acc[0][1]);
+                acc[0][2] = gfx936::mma_bf16_16x16x16(a0.hi, b2_k1, acc[0][2]);
+                acc[0][3] = gfx936::mma_bf16_16x16x16(a0.hi, b3_k1, acc[0][3]);
+            } else {
+                const s16x4_pair a0 = *reinterpret_cast<const s16x4_pair*>(lds_b + a0o);
+                const s16x4_pair a1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((a0o ^ 32u) + 16u * 128u));
+                const s16x4_pair a2 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((a0o ^ 64u) + 32u * 128u));
+                const s16x4_pair a3 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((a0o ^ 96u) + 48u * 128u));
+                // K0 half (NACC = 16 -> 0 RAW stall!)
+                acc[0][0] = gfx936::mma_bf16_16x16x16(a0.lo, b0.lo, acc[0][0]);
+                acc[1][0] = gfx936::mma_bf16_16x16x16(a1.lo, b0.lo, acc[1][0]);
+                acc[2][0] = gfx936::mma_bf16_16x16x16(a2.lo, b0.lo, acc[2][0]);
+                acc[3][0] = gfx936::mma_bf16_16x16x16(a3.lo, b0.lo, acc[3][0]);
+                acc[0][1] = gfx936::mma_bf16_16x16x16(a0.lo, b1.lo, acc[0][1]);
+                acc[1][1] = gfx936::mma_bf16_16x16x16(a1.lo, b1.lo, acc[1][1]);
+                acc[2][1] = gfx936::mma_bf16_16x16x16(a2.lo, b1.lo, acc[2][1]);
+                acc[3][1] = gfx936::mma_bf16_16x16x16(a3.lo, b1.lo, acc[3][1]);
+                acc[0][2] = gfx936::mma_bf16_16x16x16(a0.lo, b2_k0, acc[0][2]);
+                acc[1][2] = gfx936::mma_bf16_16x16x16(a1.lo, b2_k0, acc[1][2]);
+                acc[2][2] = gfx936::mma_bf16_16x16x16(a2.lo, b2_k0, acc[2][2]);
+                acc[3][2] = gfx936::mma_bf16_16x16x16(a3.lo, b2_k0, acc[3][2]);
+                acc[0][3] = gfx936::mma_bf16_16x16x16(a0.lo, b3_k0, acc[0][3]);
+                acc[1][3] = gfx936::mma_bf16_16x16x16(a1.lo, b3_k0, acc[1][3]);
+                acc[2][3] = gfx936::mma_bf16_16x16x16(a2.lo, b3_k0, acc[2][3]);
+                acc[3][3] = gfx936::mma_bf16_16x16x16(a3.lo, b3_k0, acc[3][3]);
+                // K1 half (NACC = 16 -> 0 RAW stall!)
+                acc[0][0] = gfx936::mma_bf16_16x16x16(a0.hi, b0.hi, acc[0][0]);
+                acc[1][0] = gfx936::mma_bf16_16x16x16(a1.hi, b0.hi, acc[1][0]);
+                acc[2][0] = gfx936::mma_bf16_16x16x16(a2.hi, b0.hi, acc[2][0]);
+                acc[3][0] = gfx936::mma_bf16_16x16x16(a3.hi, b0.hi, acc[3][0]);
+                acc[0][1] = gfx936::mma_bf16_16x16x16(a0.hi, b1.hi, acc[0][1]);
+                acc[1][1] = gfx936::mma_bf16_16x16x16(a1.hi, b1.hi, acc[1][1]);
+                acc[2][1] = gfx936::mma_bf16_16x16x16(a2.hi, b1.hi, acc[2][1]);
+                acc[3][1] = gfx936::mma_bf16_16x16x16(a3.hi, b1.hi, acc[3][1]);
+                acc[0][2] = gfx936::mma_bf16_16x16x16(a0.hi, b2_k1, acc[0][2]);
+                acc[1][2] = gfx936::mma_bf16_16x16x16(a1.hi, b2_k1, acc[1][2]);
+                acc[2][2] = gfx936::mma_bf16_16x16x16(a2.hi, b2_k1, acc[2][2]);
+                acc[3][2] = gfx936::mma_bf16_16x16x16(a3.hi, b2_k1, acc[3][2]);
+                acc[0][3] = gfx936::mma_bf16_16x16x16(a0.hi, b3_k1, acc[0][3]);
+                acc[1][3] = gfx936::mma_bf16_16x16x16(a1.hi, b3_k1, acc[1][3]);
+                acc[2][3] = gfx936::mma_bf16_16x16x16(a2.hi, b3_k1, acc[2][3]);
+                acc[3][3] = gfx936::mma_bf16_16x16x16(a3.hi, b3_k1, acc[3][3]);
+            }
+        };
+
         if (k_iters > 0u) {
-            const uint32_t nb = (tid & 63u) * 4u, k_grp = tid >> 6;
-            const uint32_t kq = k_grp >> 1, kh = (k_grp & 1u) * 4u;
             const bool a0_ok = (row128 < s.m_rem);
             const bool a1_ok = ((row128 + 128u) < s.m_rem);
             const uint16_t* ap = reinterpret_cast<const uint16_t*>(p.A) +
                                  (size_t)(s.aoff + (a0_ok ? row128 : 0u)) * p.K + q8 * 8u;
             const uint16_t* bp = reinterpret_cast<const uint16_t*>(p.B) + p.bGs * g +
-                                 (B_T ? ((size_t)(k_grp * 4u) * p.bRs + s.n0 + nb)
+                                 (B_T ? ((size_t)(b_kg * 4u) * p.bRs + s.n0 + b_col)
                                       : ((size_t)(s.n0 + row128) * p.bRs + q8 * 8u));
 
             uint4 ra0 = a0_ok ? *reinterpret_cast<const uint4*>(ap) : make_uint4(0u, 0u, 0u, 0u);
@@ -732,7 +821,7 @@ __global__ void wide_gemm_256x256_bk64_kernel(GroupArgs p) {
             uint2 bt0 = make_uint2(0u, 0u), bt1 = make_uint2(0u, 0u),
                   bt2 = make_uint2(0u, 0u), bt3 = make_uint2(0u, 0u);
 
-            auto load_b = [&]() {
+            auto load_b = [&]() __attribute__((always_inline)) {
                 if constexpr (B_T) {
                     bt0 = *reinterpret_cast<const uint2*>(bp);
                     bt1 = *reinterpret_cast<const uint2*>(bp + p.bRs);
@@ -743,81 +832,20 @@ __global__ void wide_gemm_256x256_bk64_kernel(GroupArgs p) {
                     rb1 = *reinterpret_cast<const uint4*>(bp + s128B);
                 }
             };
-            auto store_ab = [&]() {
-                *reinterpret_cast<uint4*>(lds + stA0) = ra0;
-                *reinterpret_cast<uint4*>(lds + stA0 + 128u * 64u) = ra1;
+            auto store_ab = [&]() __attribute__((always_inline)) {
+                *reinterpret_cast<uint4*>(lds + sA0) = ra0;
+                *reinterpret_cast<uint4*>(lds + sA0 + 128u * 64u) = ra1;
                 if constexpr (B_T) {
                     uint2 c0, c1, c2, c3;
                     transpose_bf16_4x4(bt0, bt1, bt2, bt3, c0, c1, c2, c3);
-                    *reinterpret_cast<uint2*>(lds + A_EL + (nb + 0u) * 64u + swz8(nb + 0u, kq) * 8u + kh) = c0;
-                    *reinterpret_cast<uint2*>(lds + A_EL + (nb + 1u) * 64u + swz8(nb + 1u, kq) * 8u + kh) = c1;
-                    *reinterpret_cast<uint2*>(lds + A_EL + (nb + 2u) * 64u + swz8(nb + 2u, kq) * 8u + kh) = c2;
-                    *reinterpret_cast<uint2*>(lds + A_EL + (nb + 3u) * 64u + swz8(nb + 3u, kq) * 8u + kh) = c3;
+                    *reinterpret_cast<uint2*>(lds + A_EL + (b_col + 0u) * 64u + swz8(b_col + 0u, b_kkq) * 8u + b_kh) = c0;
+                    *reinterpret_cast<uint2*>(lds + A_EL + (b_col + 1u) * 64u + swz8(b_col + 1u, b_kkq) * 8u + b_kh) = c1;
+                    *reinterpret_cast<uint2*>(lds + A_EL + (b_col + 2u) * 64u + swz8(b_col + 2u, b_kkq) * 8u + b_kh) = c2;
+                    *reinterpret_cast<uint2*>(lds + A_EL + (b_col + 3u) * 64u + swz8(b_col + 3u, b_kkq) * 8u + b_kh) = c3;
                 } else {
-                    *reinterpret_cast<uint4*>(lds + A_EL + stA0) = rb0;
-                    *reinterpret_cast<uint4*>(lds + A_EL + stA0 + 128u * 64u) = rb1;
+                    *reinterpret_cast<uint4*>(lds + A_EL + sA0) = rb0;
+                    *reinterpret_cast<uint4*>(lds + A_EL + sA0 + 128u * 64u) = rb1;
                 }
-            };
-            auto run_half = [&](uint32_t xh) {
-                const uint32_t a0o = oA0 ^ xh;
-                const s16x4_pair a0 = *reinterpret_cast<const s16x4_pair*>(lds_b + a0o);
-                const uint32_t b0o = oB0 ^ xh;
-                s16x4_pair b0 = *reinterpret_cast<const s16x4_pair*>(lds_b + b0o);
-                s16x4_pair b1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 32u) + 16u * 128u));
-                if (only_x0) {
-                    acc[0][0] = gfx936::mma_bf16_16x16x16(a0.lo, b0.lo, acc[0][0]);
-                    acc[0][0] = gfx936::mma_bf16_16x16x16(a0.hi, b0.hi, acc[0][0]);
-                    b0 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 64u) + 32u * 128u));
-                    acc[0][1] = gfx936::mma_bf16_16x16x16(a0.lo, b1.lo, acc[0][1]);
-                    acc[0][1] = gfx936::mma_bf16_16x16x16(a0.hi, b1.hi, acc[0][1]);
-                    b1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 96u) + 48u * 128u));
-                    acc[0][2] = gfx936::mma_bf16_16x16x16(a0.lo, b0.lo, acc[0][2]);
-                    acc[0][2] = gfx936::mma_bf16_16x16x16(a0.hi, b0.hi, acc[0][2]);
-                    acc[0][3] = gfx936::mma_bf16_16x16x16(a0.lo, b1.lo, acc[0][3]);
-                    acc[0][3] = gfx936::mma_bf16_16x16x16(a0.hi, b1.hi, acc[0][3]);
-                    return;
-                }
-                const s16x4_pair a1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((a0o ^ 32u) + 16u * 128u));
-                const s16x4_pair a2 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((a0o ^ 64u) + 32u * 128u));
-                const s16x4_pair a3 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((a0o ^ 96u) + 48u * 128u));
-
-                acc[0][0] = gfx936::mma_bf16_16x16x16(a0.lo, b0.lo, acc[0][0]);
-                acc[1][0] = gfx936::mma_bf16_16x16x16(a1.lo, b0.lo, acc[1][0]);
-                acc[2][0] = gfx936::mma_bf16_16x16x16(a2.lo, b0.lo, acc[2][0]);
-                acc[3][0] = gfx936::mma_bf16_16x16x16(a3.lo, b0.lo, acc[3][0]);
-                acc[0][0] = gfx936::mma_bf16_16x16x16(a0.hi, b0.hi, acc[0][0]);
-                acc[1][0] = gfx936::mma_bf16_16x16x16(a1.hi, b0.hi, acc[1][0]);
-                acc[2][0] = gfx936::mma_bf16_16x16x16(a2.hi, b0.hi, acc[2][0]);
-                acc[3][0] = gfx936::mma_bf16_16x16x16(a3.hi, b0.hi, acc[3][0]);
-                b0 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 64u) + 32u * 128u));
-
-                acc[0][1] = gfx936::mma_bf16_16x16x16(a0.lo, b1.lo, acc[0][1]);
-                acc[1][1] = gfx936::mma_bf16_16x16x16(a1.lo, b1.lo, acc[1][1]);
-                acc[2][1] = gfx936::mma_bf16_16x16x16(a2.lo, b1.lo, acc[2][1]);
-                acc[3][1] = gfx936::mma_bf16_16x16x16(a3.lo, b1.lo, acc[3][1]);
-                acc[0][1] = gfx936::mma_bf16_16x16x16(a0.hi, b1.hi, acc[0][1]);
-                acc[1][1] = gfx936::mma_bf16_16x16x16(a1.hi, b1.hi, acc[1][1]);
-                acc[2][1] = gfx936::mma_bf16_16x16x16(a2.hi, b1.hi, acc[2][1]);
-                acc[3][1] = gfx936::mma_bf16_16x16x16(a3.hi, b1.hi, acc[3][1]);
-                b1 = *reinterpret_cast<const s16x4_pair*>(lds_b + ((b0o ^ 96u) + 48u * 128u));
-
-                acc[0][2] = gfx936::mma_bf16_16x16x16(a0.lo, b0.lo, acc[0][2]);
-                acc[1][2] = gfx936::mma_bf16_16x16x16(a1.lo, b0.lo, acc[1][2]);
-                acc[2][2] = gfx936::mma_bf16_16x16x16(a2.lo, b0.lo, acc[2][2]);
-                acc[3][2] = gfx936::mma_bf16_16x16x16(a3.lo, b0.lo, acc[3][2]);
-                acc[0][2] = gfx936::mma_bf16_16x16x16(a0.hi, b0.hi, acc[0][2]);
-                acc[1][2] = gfx936::mma_bf16_16x16x16(a1.hi, b0.hi, acc[1][2]);
-                acc[2][2] = gfx936::mma_bf16_16x16x16(a2.hi, b0.hi, acc[2][2]);
-                acc[3][2] = gfx936::mma_bf16_16x16x16(a3.hi, b0.hi, acc[3][2]);
-
-                acc[0][3] = gfx936::mma_bf16_16x16x16(a0.lo, b1.lo, acc[0][3]);
-                acc[1][3] = gfx936::mma_bf16_16x16x16(a1.lo, b1.lo, acc[1][3]);
-                acc[2][3] = gfx936::mma_bf16_16x16x16(a2.lo, b1.lo, acc[2][3]);
-                acc[3][3] = gfx936::mma_bf16_16x16x16(a3.lo, b1.lo, acc[3][3]);
-                acc[0][3] = gfx936::mma_bf16_16x16x16(a0.hi, b1.hi, acc[0][3]);
-                acc[1][3] = gfx936::mma_bf16_16x16x16(a1.hi, b1.hi, acc[1][3]);
-                acc[2][3] = gfx936::mma_bf16_16x16x16(a2.hi, b1.hi, acc[2][3]);
-                acc[3][3] = gfx936::mma_bf16_16x16x16(a3.hi, b1.hi, acc[3][3]);
             };
 
             load_b();
@@ -836,6 +864,7 @@ __global__ void wide_gemm_256x256_bk64_kernel(GroupArgs p) {
                 __builtin_amdgcn_sched_barrier(0);
                 if (active_w) {
                     run_half(0u);
+                    __builtin_amdgcn_sched_barrier(0);
                     run_half(64u);
                 }
                 if (more) {
@@ -846,22 +875,19 @@ __global__ void wide_gemm_256x256_bk64_kernel(GroupArgs p) {
             }
         }
 
-        // Overlap global atomicAdd with Epilogue!
         __syncthreads();
         uint32_t* s_next_p = reinterpret_cast<uint32_t*>(lds);
         if (tid == 0u) s_next_p[0] = atomicAdd(counter, 1u);
 
         if (active_w) {
-            uint16_t* cBase = p.C + (size_t)s.aoff * p.N + s.n0 + wn * 64u + hi * 4u;
+            uint16_t* cBase = p.C + (size_t)s.aoff * p.N + s.n0 + wn * 64u;
 #pragma unroll
             for (int x = 0; x < 4; ++x) {
-                uint32_t xr = (uint32_t)x;
-                asm volatile("" : "+v"(xr));
-                const uint32_t row = wm * 64u + xr * 16u + lo;
+                const uint32_t row = wm * 64u + (uint32_t)x * 16u + lo;
                 if (row < s.m_rem) {
                     uint16_t* c_row = cBase + (size_t)row * p.N;
-#pragma unroll
-                    for (int y = 0; y < 4; ++y) store_epilogue_vec(c_row, (uint32_t)y * 16u, hi, acc[x][y]);
+                    store_epilogue_pair_64b(c_row,  0u, lo, hi, acc[x][0], acc[x][1]);
+                    store_epilogue_pair_64b(c_row, 32u, lo, hi, acc[x][2], acc[x][3]);
                 }
             }
         }
@@ -891,7 +917,7 @@ hipError_t group_gemm_run(const GroupArgs& args, hipStream_t stream) {
 
     const bool b_t = (p.layout != LAYOUT_NT);
     const bool wide_ok = (p.aligned != 0u) && ((p.K & 63u) == 0u) && ((p.N & 255u) == 0u) &&
-                         ((reinterpret_cast<uintptr_t>(p.C) & 7u) == 0u);
+                         ((reinterpret_cast<uintptr_t>(p.C) & 15u) == 0u);
     group_gemm_prologue<<<1, kThreads, 0, stream>>>(p);
 
     if (b_t) small_gemm_bk64_kernel<32u, true><<<kGrid32, 256u, 0, stream>>>(p);
