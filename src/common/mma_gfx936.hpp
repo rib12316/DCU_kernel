@@ -115,6 +115,40 @@ __device__ __forceinline__ s16x4 pack4_bf16_rn_fast(float a, float b, float c, f
     return *reinterpret_cast<const s16x4*>(w);
 }
 
+// Zero-LDS 64B-coalesced bf16 epilogue pack for two adjacent 16-col v_mmac C-tiles (32 cols = 64B/row).
+// Input: lane (lo, hi) holds acc0 (cols 0..15: hi+{0,4,8,12}) and acc1 (cols 16..31: 16+hi+{0,4,8,12}).
+// Output: uint4 (8 contiguous bf16 = 16B) at cols [8*hi .. 8*hi+7], so 4 hi-lanes emit ONE 64B-aligned
+// global_store_dwordx4 per row (1.000x TCC write traffic instead of 2.000x), using ONLY 3 ds_bpermute_b32
+// (vs 8 in two separate transpose4s) + 4 v_perm_b32 and ZERO LDS!
+__device__ __forceinline__ uint4 pack_64b_bperm_pair(
+    uint32_t lo, uint32_t hi,
+    float a0, float a1, float a2, float a3,
+    float b0, float b1, float b2, float b3)
+{
+    const uint32_t p0 = pack2_bf16_rn_fast(a0, a1);
+    const uint32_t p1 = pack2_bf16_rn_fast(a2, a3);
+    const uint32_t q0 = pack2_bf16_rn_fast(b0, b1);
+    const uint32_t q1 = pack2_bf16_rn_fast(b2, b3);
+    const uint32_t s0 = (hi == 0u) ? p0 : (hi == 1u) ? p1 : (hi == 2u) ? q0 : q1;
+    const uint32_t s1 = (hi == 0u) ? p1 : (hi == 1u) ? q0 : (hi == 2u) ? q1 : p0;
+    const uint32_t s2 = (hi == 0u) ? q0 : (hi == 1u) ? q1 : (hi == 2u) ? p0 : p1;
+    const uint32_t s3 = (hi == 0u) ? q1 : (hi == 1u) ? p0 : (hi == 2u) ? p1 : q0;
+    const uint32_t d0 = s0;
+    const uint32_t d1 = __builtin_amdgcn_ds_bpermute((lo + ((hi - 1u) & 3u) * 16u) << 2, s1);
+    const uint32_t d2 = __builtin_amdgcn_ds_bpermute((lo + ((hi - 2u) & 3u) * 16u) << 2, s2);
+    const uint32_t d3 = __builtin_amdgcn_ds_bpermute((lo + ((hi - 3u) & 3u) * 16u) << 2, s3);
+    const uint32_t r0 = (hi == 0u) ? d0 : (hi == 1u) ? d1 : (hi == 2u) ? d2 : d3;
+    const uint32_t r1 = (hi == 0u) ? d3 : (hi == 1u) ? d0 : (hi == 2u) ? d1 : d2;
+    const uint32_t r2 = (hi == 0u) ? d2 : (hi == 1u) ? d3 : (hi == 2u) ? d0 : d1;
+    const uint32_t r3 = (hi == 0u) ? d1 : (hi == 1u) ? d2 : (hi == 2u) ? d3 : d0;
+    uint4 out4;
+    out4.x = __builtin_amdgcn_perm(r1, r0, 0x05040100u);
+    out4.y = __builtin_amdgcn_perm(r3, r2, 0x05040100u);
+    out4.z = __builtin_amdgcn_perm(r1, r0, 0x07060302u);
+    out4.w = __builtin_amdgcn_perm(r3, r2, 0x07060302u);
+    return out4;
+}
+
 // Pack 4 rounded bf16 into the 64-bit A/B operand (4 packed 16-bit bf16 values).
 __device__ __forceinline__ s16x4 packed_bf16x4(float x0, float x1, float x2, float x3) {
     uint32_t w[2];
